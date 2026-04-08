@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ID document — forgery risk check</title>
+  <style>
+    :root {
+      --bg: #0f1419;
+      --card: #1a2332;
+      --border: #2d3a4d;
+      --text: #e7edf4;
+      --muted: #8b9cb3;
+      --accent: #3d9cf5;
+      --ok: #3ecf8e;
+      --warn: #f5a623;
+      --bad: #ef5b5b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: "Segoe UI", system-ui, sans-serif;
+      background: radial-gradient(1200px 600px at 20% -10%, #1a2a3d 0%, var(--bg) 55%);
+      color: var(--text);
+      line-height: 1.5;
+      padding: 2rem 1rem 3rem;
+    }
+    .wrap { max-width: 640px; margin: 0 auto; }
+    h1 {
+      font-size: 1.5rem;
+      font-weight: 600;
+      margin: 0 0 0.35rem;
+      letter-spacing: -0.02em;
+    }
+    .sub { color: var(--muted); font-size: 0.9rem; margin-bottom: 1.5rem; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.25rem 1.35rem;
+      margin-bottom: 1.25rem;
+    }
+    .drop {
+      border: 2px dashed var(--border);
+      border-radius: 10px;
+      padding: 2rem 1rem;
+      text-align: center;
+      color: var(--muted);
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+    }
+    .drop:hover, .drop.drag { border-color: var(--accent); background: rgba(61, 156, 245, 0.06); }
+    .drop strong { color: var(--text); }
+    input[type="file"] { display: none; }
+    button {
+      width: 100%;
+      margin-top: 1rem;
+      padding: 0.75rem 1rem;
+      font-size: 1rem;
+      font-weight: 600;
+      color: #fff;
+      background: linear-gradient(180deg, #4aa8ff 0%, var(--accent) 100%);
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    .err {
+      color: var(--bad);
+      font-size: 0.9rem;
+      margin-top: 0.75rem;
+    }
+    .status-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      flex-wrap: wrap;
+      margin-bottom: 1rem;
+    }
+    .badge {
+      display: inline-block;
+      padding: 0.25rem 0.65rem;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .badge.genuine { background: rgba(62, 207, 142, 0.2); color: var(--ok); }
+    .badge.suspicious { background: rgba(245, 166, 35, 0.2); color: var(--warn); }
+    .score-num { font-size: 2rem; font-weight: 700; color: var(--text); }
+    .score-label { font-size: 0.75rem; color: var(--muted); text-transform: uppercase; }
+    .bar {
+      height: 8px;
+      background: var(--border);
+      border-radius: 4px;
+      overflow: hidden;
+      margin-top: 0.5rem;
+    }
+    .bar > i {
+      display: block;
+      height: 100%;
+      border-radius: 4px;
+      background: linear-gradient(90deg, var(--ok), var(--warn), var(--bad));
+      width: 0%;
+      transition: width 0.4s ease;
+    }
+    h2 { font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 0 0 0.65rem; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+    th, td { text-align: left; padding: 0.45rem 0; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 500; width: 58%; }
+    .bool-true { color: var(--bad); font-weight: 600; }
+    .bool-false { color: var(--ok); }
+    ul { margin: 0; padding-left: 1.2rem; color: var(--muted); }
+    li { margin: 0.35rem 0; }
+    .hidden { display: none !important; }
+    footer { text-align: center; font-size: 0.8rem; color: var(--muted); margin-top: 2rem; }
+    footer a { color: var(--accent); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>ID document check</h1>
+    <p class="sub">Upload a JPEG or PNG. You’ll get a structured risk report (heuristics + patch-level ML).</p>
+
+    <div class="card">
+      <div class="drop" id="drop" tabindex="0">
+        <p><strong>Click or drop</strong> an image here</p>
+        <p>JPEG / PNG only</p>
+      </div>
+      <input type="file" id="file" accept="image/jpeg,image/png" />
+      <button type="button" id="go" disabled>Analyze</button>
+      <div class="err hidden" id="err"></div>
+    </div>
+
+    <div class="card hidden" id="out">
+      <div class="status-row">
+        <div>
+          <span class="badge" id="badge">—</span>
+          <div class="score-label" style="margin-top:0.5rem">Risk score (0–100)</div>
+          <div class="score-num" id="score">0</div>
+          <div class="bar"><i id="bar"></i></div>
+        </div>
+      </div>
+      <h2>Checks</h2>
+      <table id="checks"></table>
+      <h2 style="margin-top:1rem">Remarks</h2>
+      <ul id="remarks"></ul>
+    </div>
+
+    <footer>
+      API: <a href="/docs">OpenAPI docs</a> · <code>POST /api/analyze</code>
+    </footer>
+  </div>
+
+  <script>
+    const drop = document.getElementById("drop");
+    const fileInput = document.getElementById("file");
+    const go = document.getElementById("go");
+    const err = document.getElementById("err");
+    const out = document.getElementById("out");
+    const badge = document.getElementById("badge");
+    const scoreEl = document.getElementById("score");
+    const bar = document.getElementById("bar");
+    const checksEl = document.getElementById("checks");
+    const remarksEl = document.getElementById("remarks");
+
+    let selected = null;
+
+    function showErr(msg) {
+      err.textContent = msg || "";
+      err.classList.toggle("hidden", !msg);
+    }
+
+    function humanize(key) {
+      return key.replace(/_/g, " ");
+    }
+
+    drop.addEventListener("click", () => fileInput.click());
+    drop.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fileInput.click(); }
+    });
+    ["dragenter", "dragover"].forEach((ev) => {
+      drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add("drag"); });
+    });
+    ["dragleave", "drop"].forEach((ev) => {
+      drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove("drag"); });
+    });
+    drop.addEventListener("drop", (e) => {
+      const f = e.dataTransfer.files[0];
+      if (f && (f.type === "image/jpeg" || f.type === "image/png")) setFile(f);
+      else showErr("Please use JPEG or PNG.");
+    });
+
+    fileInput.addEventListener("change", () => {
+      const f = fileInput.files[0];
+      if (f) setFile(f);
+    });
+
+    function setFile(f) {
+      selected = f;
+      showErr("");
+      go.disabled = false;
+      drop.querySelector("p").innerHTML = "<strong>" + f.name + "</strong> ready";
+    }
+
+    go.addEventListener("click", async () => {
+      if (!selected) return;
+      showErr("");
+      go.disabled = true;
+      try {
+        const fd = new FormData();
+        fd.append("file", selected);
+        const r = await fetch("/api/analyze", { method: "POST", body: fd });
+        const data = await r.json().catch(() => ({}));
+        if (!r.ok) {
+          showErr(data.detail || "Request failed (" + r.status + ")");
+          return;
+        }
+        render(data);
+      } catch (e) {
+        showErr("Network error — is the server running?");
+      } finally {
+        go.disabled = false;
+      }
+    });
+
+    function render(data) {
+      out.classList.remove("hidden");
+      const s = data.status || "—";
+      badge.textContent = s;
+      badge.className = "badge " + (s === "Genuine" ? "genuine" : "suspicious");
+      const sc = Number(data.risk_score) || 0;
+      scoreEl.textContent = sc;
+      bar.style.width = sc + "%";
+
+      const checks = data.checks || {};
+      checksEl.innerHTML = "";
+      for (const [k, v] of Object.entries(checks)) {
+        const tr = document.createElement("tr");
+        const isBool = typeof v === "boolean";
+        const display = isBool ? (v ? "Yes (flagged)" : "No") : String(v);
+        const cls = isBool ? (v ? "bool-true" : "bool-false") : "";
+        tr.innerHTML = "<th>" + humanize(k) + "</th><td class=\"" + cls + "\">" + display + "</td>";
+        checksEl.appendChild(tr);
+      }
+
+      remarksEl.innerHTML = "";
+      (data.remarks || []).forEach((t) => {
+        const li = document.createElement("li");
+        li.textContent = t;
+        remarksEl.appendChild(li);
+      });
+      if (!data.remarks || !data.remarks.length) {
+        const li = document.createElement("li");
+        li.textContent = "No specific remarks.";
+        remarksEl.appendChild(li);
+      }
+    }
+  </script>
+</body>
+</html>
